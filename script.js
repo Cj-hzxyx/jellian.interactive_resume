@@ -80,6 +80,25 @@ const JELLIAN_DATA = {
   ],
 };
 
+window._tryNextJellianPhoto = function (img) {
+  const candidates = [
+    "jellian.png",
+    "jellian.jpeg",
+    "jellian.JPG",
+    "jellian.PNG",
+    "Jellian.jpg",
+    "Jellian.png",
+  ];
+  const idx = Number(img.dataset.tryIdx || 0);
+  if (idx < candidates.length) {
+    img.dataset.tryIdx = idx + 1;
+    img.src = candidates[idx];
+  } else {
+    img.style.display = "none";
+    if (img.nextElementSibling) img.nextElementSibling.style.display = "flex";
+  }
+};
+
 document.addEventListener("DOMContentLoaded", () => {
   const VEC = {
     missions: `<svg class="vec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h5"/></svg>`,
@@ -128,15 +147,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const DELIVERY_TRUCK_SVG = `
     <svg width="66" height="46" viewBox="0 0 74 52" aria-hidden="true">
-      <!-- Cargo Box with Produce -->
       <rect x="4" y="10" width="40" height="28" rx="5" fill="#fff8eb" stroke="#6e4220" stroke-width="2.5"/>
       <circle cx="16" cy="24" r="5.5" fill="#e54d42" stroke="#6e4220" stroke-width="1.5"/>
       <circle cx="25" cy="24" r="5" fill="#58c472" stroke="#6e4220" stroke-width="1.5"/>
       <circle cx="34" cy="24" r="5" fill="#f5b041" stroke="#6e4220" stroke-width="1.5"/>
-      <!-- Truck Cab -->
       <path d="M44 16 L60 16 L68 25 L68 38 L44 38 Z" fill="#4aa3df" stroke="#6e4220" stroke-width="2.5"/>
       <polygon points="48,19 58,19 64,25 48,25" fill="#d8f2ff" stroke="#6e4220" stroke-width="1.8"/>
-      <!-- Wheels -->
       <circle cx="18" cy="40" r="6.5" fill="#3a2314" stroke="#6e4220" stroke-width="2"/>
       <circle cx="18" cy="40" r="2.5" fill="#e5d2b3"/>
       <circle cx="56" cy="40" r="6.5" fill="#3a2314" stroke="#6e4220" stroke-width="2"/>
@@ -360,9 +376,49 @@ document.addEventListener("DOMContentLoaded", () => {
   function getRealPhotoHTML() {
     return `
       <img src="${JELLIAN_DATA.avatarImage}" alt="${JELLIAN_DATA.fullName}"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+           onerror="window._tryNextJellianPhoto(this)" />
       <div style="display:none; width:100%; height:100%; align-items:center; justify-content:center;">${renderChibiFallbackSVG(72)}</div>
     `;
+  }
+
+  function openPhotoZoom(clickedSrc = null) {
+    let overlay = document.getElementById("photo-zoom-backdrop");
+    if (overlay) overlay.remove();
+
+    overlay = document.createElement("div");
+    overlay.id = "photo-zoom-backdrop";
+    overlay.className = "photo-zoom-backdrop no-print";
+
+    const photoHTML = clickedSrc
+      ? `<img src="${clickedSrc}" alt="${JELLIAN_DATA.fullName}" onerror="window._tryNextJellianPhoto(this)" />
+         <div style="display:none; width:100%; height:100%; align-items:center; justify-content:center;">${renderChibiFallbackSVG(150)}</div>`
+      : getRealPhotoHTML();
+
+    overlay.innerHTML = `
+      <div class="photo-zoom-card">
+        <button type="button" id="pz-close" class="modal-close-btn" aria-label="Close photo">${VEC.close}</button>
+        <div class="photo-zoom-frame">${photoHTML}</div>
+        <div style="font-family:var(--font-title); font-size:1.05rem;">${JELLIAN_DATA.fullName}</div>
+        <div class="accent-blue" style="font-size:0.82rem;">${JELLIAN_DATA.roleTitle}</div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay || e.target.closest("#pz-close")) {
+        overlay.remove();
+      }
+    });
+  }
+
+  function attachPhotoZoomListeners(container) {
+    container.querySelectorAll(".avatar-photo-box").forEach((box) => {
+      box.addEventListener("click", () => {
+        const img = box.querySelector("img");
+        const src = img && img.style.display !== "none" ? img.src : null;
+        openPhotoZoom(src);
+      });
+    });
   }
 
   function renderSkillsHTML() {
@@ -977,14 +1033,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
         <div class="wholesaler-map-board" id="wholesaler-map-board">
           <svg class="wholesaler-map-svg" viewBox="0 0 760 280" preserveAspectRatio="none" aria-hidden="true">
-            <!-- Soft Meadow Hills & Trees -->
             <circle cx="80" cy="48" r="24" fill="#8bd17c" opacity="0.7"/>
             <circle cx="430" cy="46" r="20" fill="#8bd17c" opacity="0.65"/>
             <circle cx="670" cy="44" r="26" fill="#8bd17c" opacity="0.7"/>
             <circle cx="195" cy="238" r="22" fill="#82cb73" opacity="0.65"/>
             <circle cx="560" cy="242" r="26" fill="#82cb73" opacity="0.65"/>
 
-            <!-- Winding Delivery Road -->
             <path d="M 45 185 C 145 185, 175 84, 258 84 C 336 84, 345 185, 415 185 C 488 185, 495 84, 565 84 C 625 84, 635 175, 695 175"
                   fill="none" stroke="#6e4220" stroke-width="34" stroke-linecap="round"/>
             <path d="M 45 185 C 145 185, 175 84, 258 84 C 336 84, 345 185, 415 185 C 488 185, 495 84, 565 84 C 625 84, 635 175, 695 175"
@@ -1033,7 +1087,6 @@ document.addEventListener("DOMContentLoaded", () => {
           const stop = MAP_STOPS[key];
           const wasStocked = state.shelvesStocked[key];
 
-          // Drive truck to the clicked stop
           state.truckPos = { x: stop.x, y: stop.y + 12 };
           truckEl.style.left = `${state.truckPos.x}%`;
           truckEl.style.top = `${state.truckPos.y}%`;
@@ -1047,7 +1100,6 @@ document.addEventListener("DOMContentLoaded", () => {
             updateHUD();
             renderWorld();
 
-            // Drive truck back toward Jellian's Café after pickup
             setTimeout(() => {
               if (!document.getElementById("map-delivery-truck")) return;
               state.truckPos = { x: 86, y: 74 };
@@ -1210,7 +1262,7 @@ document.addEventListener("DOMContentLoaded", () => {
       modalTitle.textContent = "Staff Profile · About Me";
       modalBody.innerHTML = `
         <div class="info-box" style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
-          <div class="avatar-photo-box" style="margin:0;">${getRealPhotoHTML()}</div>
+          <div class="avatar-photo-box" title="Click to zoom photo" style="margin:0;">${getRealPhotoHTML()}</div>
           <div style="flex:1; min-width:220px;">
             <h3 style="font-family:var(--font-title);">${JELLIAN_DATA.fullName}</h3>
             <p class="accent-blue" style="margin-bottom:6px;">${JELLIAN_DATA.roleTitle}</p>
@@ -1220,6 +1272,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ${renderContactCardsHTML()}
         ${renderEducationHTML()}
       `;
+      attachPhotoZoomListeners(modalBody);
     } else if (type === "education") {
       modalTitle.textContent = "Education";
       modalBody.innerHTML = renderEducationHTML();
@@ -1306,7 +1359,7 @@ document.addEventListener("DOMContentLoaded", () => {
       modalTitle.textContent = "Full Resume Notebook";
       modalBody.innerHTML = `
         <div class="info-box" style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
-          <div class="avatar-photo-box" style="margin:0;">${getRealPhotoHTML()}</div>
+          <div class="avatar-photo-box" title="Click to zoom photo" style="margin:0;">${getRealPhotoHTML()}</div>
           <div style="flex:1; min-width:220px;">
             <h3 style="font-family:var(--font-title);">${JELLIAN_DATA.fullName}</h3>
             <p class="accent-blue" style="margin-bottom:6px;">${JELLIAN_DATA.roleTitle}</p>
@@ -1339,6 +1392,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <button type="button" id="nb-print-pdf" class="cozy-btn btn-green btn-sm">${VEC.pdf} Save / Print PDF</button>
         </div>
       `;
+      attachPhotoZoomListeners(modalBody);
       document.getElementById("nb-print-pdf").addEventListener("click", printResume);
     }
   }
@@ -1366,11 +1420,17 @@ document.addEventListener("DOMContentLoaded", () => {
     setToast(state.isOpen ? "Shop is now OPEN for customers!" : "Shop switched to Prep mode.");
     renderWorld();
   });
+
   // --- WELCOMING 1ST SLIDE ---
   const welcomeSlide = document.getElementById("welcome-slide");
   const welcomeChibiSlot = document.getElementById("welcome-chibi-slot");
   if (welcomeChibiSlot) {
-    welcomeChibiSlot.innerHTML = renderJellianCharacter("none", 132);
+    welcomeChibiSlot.innerHTML = getRealPhotoHTML();
+    welcomeChibiSlot.addEventListener("click", () => {
+      const img = welcomeChibiSlot.querySelector("img");
+      const src = img && img.style.display !== "none" ? img.src : null;
+      openPhotoZoom(src);
+    });
   }
 
   function enterCafeFromWelcome(openNotebookAfter = false) {
